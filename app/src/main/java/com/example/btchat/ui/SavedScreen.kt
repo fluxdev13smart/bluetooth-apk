@@ -49,6 +49,7 @@ object Nav {
     var saved by mutableStateOf(false)
     var hide by mutableStateOf(false)
     var car by mutableStateOf(false)
+    var shareSheet by mutableStateOf(false)
 }
 
 @Composable

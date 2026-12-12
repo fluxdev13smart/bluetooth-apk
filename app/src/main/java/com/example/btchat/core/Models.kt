@@ -74,5 +74,7 @@ data class EngineState(
     val allDevices: List<Device> = emptyList(),
     val hidden: Set<String> = emptySet(),
     val running: Boolean = false,
-    val pendingText: String = ""
+    val pendingText: String = "",
+    /** Protocol version the connected phone announced (0 until it says hello). 2+ can share screens. */
+    val peerVersion: Int = 0
 )

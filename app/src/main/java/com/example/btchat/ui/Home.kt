@@ -47,7 +47,10 @@ class Actions(
     val pickFiles: () -> Unit,
     val openLocation: () -> Unit,
     val openDownloads: () -> Unit,
-    val quit: () -> Unit
+    val quit: () -> Unit,
+    /** Starts sharing this screen: (with sound, let the other phone control it). Asks Android for permission first. */
+    val shareScreen: (Boolean, Boolean) -> Unit,
+    val openAccessibility: () -> Unit
 )
 
 class Perms(val bluetooth: Boolean, val needsLocation: Boolean, val locationOn: Boolean)

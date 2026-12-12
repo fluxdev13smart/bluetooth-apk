@@ -65,6 +65,10 @@ object Engine {
     private const val T_END = 6
     private const val T_CANCEL = 7
     private const val T_RECEIVED = 8
+    // Frame types 9..18 belong to screen sharing, see ScreenShare.
+
+    /** 1 = chat and files. 2 = also screen sharing. Sent in HELLO so we never send frames an older BT Chat would choke on. */
+    private const val PROTOCOL = 2
 
     private lateinit var app: Context
     private var adapter: BluetoothAdapter? = null
@@ -101,6 +105,7 @@ object Engine {
         private val lock = Any()
         @Volatile var closed = false
         @Volatile var byUser = false
+        @Volatile var version = 1
 
         fun send(block: DataOutputStream.() -> Unit): Boolean {
             if (closed) return false
@@ -216,6 +221,7 @@ object Engine {
         started = false
         _state.update { it.copy(running = false) }
         stopScan()
+        ScreenShare.linkLost()
         session?.let { it.byUser = true; it.close() }
         closeServer()
     }
@@ -380,6 +386,7 @@ object Engine {
     }
 
     private fun teardown() {
+        ScreenShare.linkLost()
         session?.close()
         closeServer()
         _state.update { it.copy(link = Link.Idle, scanning = false) }
@@ -489,7 +496,7 @@ object Engine {
             )
         }
         val me = _state.value.myName
-        s.send { writeByte(T_HELLO); writeByte(1); writeUTF(me.take(100)) }
+        s.send { writeByte(T_HELLO); writeByte(PROTOCOL); writeUTF(me.take(100)) }
         if (!uiVisible) Notifier.message(app, name, "Connected over Bluetooth")
         flushPending()
         Thread { readLoop(s) }.also { it.isDaemon = true; it.start() }
@@ -505,6 +512,7 @@ object Engine {
             if (session !== s) return
             session = null
         }
+        ScreenShare.linkLost()
         outs.values.forEach { it.cancelled = true }
         outs.clear()
         ins.values.forEach { it.dead = true; it.sink?.discard() }
@@ -516,6 +524,7 @@ object Engine {
             }
             st.copy(
                 link = Link.Idle,
+                peerVersion = 0,
                 items = fixed + NoteItem(seq(), now(), if (s.byUser) "Disconnected" else "Connection lost"),
                 notice = if (s.byUser) null else "Connection to ${s.name} was lost"
             )
@@ -532,12 +541,13 @@ object Engine {
             while (true) {
                 when (val t = inp.readUnsignedByte()) {
                     T_HELLO -> {
-                        inp.readUnsignedByte()
+                        val v = inp.readUnsignedByte()
                         val n = inp.readUTF()
                         s.name = n
+                        s.version = v
                         _state.update { st ->
                             val l = st.link
-                            if (l is Link.Connected) st.copy(link = Link.Connected(l.peer.copy(name = n))) else st
+                            if (l is Link.Connected) st.copy(link = Link.Connected(l.peer.copy(name = n)), peerVersion = v) else st
                         }
                     }
                     T_TEXT -> {
@@ -569,7 +579,7 @@ object Engine {
                         val tid = inp.readLong()
                         onReceived(tid, inp.readBoolean())
                     }
-                    else -> throw IOException("unknown frame $t")
+                    else -> if (!ScreenShare.read(t, inp)) throw IOException("unknown frame $t")
                 }
             }
         } catch (_: IOException) {
@@ -578,7 +588,14 @@ object Engine {
         }
     }
 
-    private fun peerName(): String = (_state.value.link as? Link.Connected)?.peer?.name ?: "Message"
+    fun peerName(): String = (_state.value.link as? Link.Connected)?.peer?.name ?: "Message"
+
+    /** Sends one frame on the current link, from any thread. False if there is no link (or it just broke). */
+    fun sendFrame(block: DataOutputStream.() -> Unit): Boolean = session?.send(block) ?: false
+
+    fun isUiVisible(): Boolean = uiVisible
+
+    fun appContext(): Context = app
 
     private fun onText(t: String) {
         addItem(TextItem(seq(), now(), false, t))
