@@ -79,6 +79,8 @@ import com.example.btchat.core.FileStatus
 import com.example.btchat.core.Item
 import com.example.btchat.core.NoteItem
 import com.example.btchat.core.Peer
+import com.example.btchat.core.ScreenShare
+import com.example.btchat.core.SharePhase
 import com.example.btchat.core.TextItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -118,12 +120,29 @@ fun SessionScreen(st: EngineState, peer: Peer, act: Actions) {
                 }
             }
             val saved by Saved.items.collectAsState()
+            val share by ScreenShare.state.collectAsState()
             run {
                 LazyRow(
                     Modifier.padding(bottom = 6.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    when (share.phase) {
+                        SharePhase.Idle -> {
+                            item(key = "share-mine") { ActionChip("Share my screen") { if (ScreenShare.ready()) Nav.shareSheet = true } }
+                            item(key = "share-theirs") { ActionChip("View their screen") { ScreenShare.ask() } }
+                        }
+                        SharePhase.Asking -> item(key = "share-asking") {
+                            ActionChip("Asking ${peer.name}… tap to cancel") { ScreenShare.cancelAsk() }
+                        }
+                        SharePhase.Preparing, SharePhase.Offering -> item(key = "share-waiting") {
+                            ActionChip("Waiting for ${peer.name}… tap to cancel") { ScreenShare.stopSharing() }
+                        }
+                        SharePhase.Sharing -> item(key = "share-live") {
+                            ActionChip("Sharing your screen · tap to stop") { ScreenShare.stopSharing() }
+                        }
+                        else -> {}
+                    }
                     item { ActionChip("Car screen") { Nav.car = true } }
                     items(saved, key = { it.id }) { s -> ActionChip(s.title) { Engine.sendText(s.text) } }
                 }

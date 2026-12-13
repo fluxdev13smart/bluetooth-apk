@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationManager
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -21,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
 import com.example.btchat.core.Engine
+import com.example.btchat.core.ScreenShare
 import com.example.btchat.ui.Actions
 import com.example.btchat.ui.BtRoot
 import com.example.btchat.ui.Perms
@@ -42,6 +44,49 @@ class MainActivity : ComponentActivity() {
         if (uris.isNotEmpty()) Engine.queueFiles(uris)
     }
 
+    // ---- sharing this screen: sound permission first (if wanted), then Android's own capture dialog -------
+
+    private var pendingShare: Pair<Boolean, Boolean>? = null // (with sound, allow control)
+
+    private val askAudio = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val p = pendingShare ?: return@registerForActivityResult
+        if (!granted) {
+            pendingShare = p.copy(first = false)
+            Engine.toast("Sharing without sound")
+        }
+        launchCapture()
+    }
+
+    private val captureResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val p = pendingShare
+        pendingShare = null
+        val data = r.data
+        if (r.resultCode == RESULT_OK && data != null && p != null) {
+            ScreenShare.startSharing(r.resultCode, data, p.first, p.second)
+        } else {
+            ScreenShare.consentDenied()
+        }
+    }
+
+    private fun startShare(audio: Boolean, control: Boolean) {
+        pendingShare = audio to control
+        if (audio && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            askAudio.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            launchCapture()
+        }
+    }
+
+    private fun launchCapture() {
+        try {
+            captureResult.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
+        } catch (e: Exception) {
+            pendingShare = null
+            Engine.toast("This device can't share its screen")
+            ScreenShare.consentDenied()
+        }
+    }
+
     private val actions by lazy {
         Actions(
             askPermissions = { askPerm.launch(requestList()) },
@@ -57,7 +102,9 @@ class MainActivity : ComponentActivity() {
             pickFiles = { pick.launch(arrayOf("*/*")) },
             openLocation = { external("location") { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) } },
             openDownloads = { external("downloads") { startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) } },
-            quit = { Engine.shutdown(); finishAndRemoveTask() }
+            quit = { Engine.shutdown(); finishAndRemoveTask() },
+            shareScreen = { audio, control -> startShare(audio, control) },
+            openAccessibility = { external("accessibility") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
         )
     }
 
@@ -71,9 +118,14 @@ class MainActivity : ComponentActivity() {
             "bt" -> "Turn Bluetooth on"
             "visible" -> "Make Bluetooth visible"
             "location" -> "Turn Location on"
+            "accessibility" -> "Turn on BT Chat remote control"
             else -> "Open your downloads"
         }
-        val where = if (key == "downloads") "in your Files app (Downloads / BT Chat)" else "in your device's settings"
+        val where = when (key) {
+            "downloads" -> "in your Files app (Downloads / BT Chat)"
+            "accessibility" -> "in Settings, under Accessibility"
+            else -> "in your device's settings"
+        }
         return "Not supported through the app on this screen. $what manually $where."
     }
 

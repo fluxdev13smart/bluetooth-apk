@@ -12,6 +12,7 @@ import androidx.core.app.NotificationManagerCompat
 
 object Notifier {
     const val ONGOING_ID = 1
+    const val SHARE_ID = 2
     private const val CH_ONGOING = "ongoing"
     private const val CH_MSG = "messages"
     private var nextId = 100
@@ -43,6 +44,26 @@ object Notifier {
             .setSilent(true)
             .setContentIntent(openApp(ctx))
             .addAction(0, "Quit", quit)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+    }
+
+    /** Shown for as long as the screen is being shared. The Stop button ends the share. */
+    fun sharing(ctx: Context, who: String, control: Boolean): Notification {
+        val stop = PendingIntent.getService(
+            ctx, 2,
+            Intent(ctx, ShareService::class.java).setAction(ShareService.ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        return NotificationCompat.Builder(ctx, CH_ONGOING)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle("Sharing your screen with $who")
+            .setContentText(if (control) "They can see it and control it" else "They can see everything on your screen")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setContentIntent(openApp(ctx))
+            .addAction(0, "Stop sharing", stop)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
     }

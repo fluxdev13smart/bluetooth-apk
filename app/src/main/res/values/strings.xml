@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">BT Chat</string>
+    <string name="remote_service_label">BT Chat remote control</string>
+    <string name="remote_service_description">Lets the phone you are sharing your screen with tap, swipe and press Back, Home and Recents on this screen. It only works while you are sharing your screen and have allowed control. It does not read what is on your screen.</string>
 </resources>
