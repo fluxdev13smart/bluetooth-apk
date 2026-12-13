@@ -199,8 +199,9 @@ object ScreenShare {
 
     /** The user picked what to share and the system's screen-capture dialog said yes. */
     fun startSharing(code: Int, data: Intent, audio: Boolean, control: Boolean) {
-        if (Engine.state.value.link !is Link.Connected) {
-            Engine.toast("The connection was lost")
+        val st = Engine.state.value
+        if (st.link !is Link.Connected || st.peerVersion < MIN_PEER_VERSION) {
+            Engine.toast("The connection changed. Start sharing again.")
             return
         }
         val ok = move(setOf(SharePhase.Idle, SharePhase.Asked), ShareState(SharePhase.Preparing, audio = audio, control = control))

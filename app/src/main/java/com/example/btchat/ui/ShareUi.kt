@@ -60,6 +60,10 @@ fun ShareLayer(act: Actions) {
     val peer = (eng.link as? Link.Connected)?.peer?.name ?: "the other phone"
 
     LaunchedEffect(connected) { if (!connected) Nav.shareSheet = false }
+    // An offer, a share in progress or a viewer on screen replaces the sheet; don't let it pop back up afterwards.
+    LaunchedEffect(sh.phase) {
+        if (sh.phase != SharePhase.Idle && sh.phase != SharePhase.Asked) Nav.shareSheet = false
+    }
 
     val canOpenSheet = Nav.shareSheet && connected && (sh.phase == SharePhase.Idle || sh.phase == SharePhase.Asked)
     when {
